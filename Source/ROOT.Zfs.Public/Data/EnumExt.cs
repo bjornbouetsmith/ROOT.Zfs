@@ -26,6 +26,16 @@ public static class EnumExt
     };
 
     /// <summary>
+    /// Determines whether the specified <see cref="VDevCreationType"/> is supported for serialization
+    /// </summary>
+    /// <param name="type">The vdev creation type to check</param>
+    /// <returns>true if supported; false otherwise</returns>
+    public static bool IsSupported(this VDevCreationType type)
+    {
+        return _VdevMappings.ContainsKey(type);
+    }
+
+    /// <summary>
     /// Returns string representation of VDevCreationType as required by zpool create
     /// </summary>
     /// <exception cref="NotSupportedException">If you pass some value not yet supported</exception>

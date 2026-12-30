@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
@@ -95,9 +94,6 @@ public class VDevCreationArgsTest
     [InlineData(VDevCreationType.Spare)]
     [InlineData(VDevCreationType.Dedup)]
     [InlineData(VDevCreationType.Special)]
-    [InlineData(VDevCreationType.DRaid1)]
-    [InlineData(VDevCreationType.DRaid2)]
-    [InlineData(VDevCreationType.DRaid3)]
     [Theory]
     public void ValidateSingleDeviceTypesShouldSucceed(VDevCreationType type)
     {
@@ -116,8 +112,11 @@ public class VDevCreationArgsTest
     [InlineData(VDevCreationType.Raidz1, 2)]
     [InlineData(VDevCreationType.Raidz2, 3)]
     [InlineData(VDevCreationType.Raidz3, 4)]
+    [InlineData(VDevCreationType.DRaid1, 2)]
+    [InlineData(VDevCreationType.DRaid2, 3)]
+    [InlineData(VDevCreationType.DRaid3, 4)]
     [Theory]
-    public void ValidateRaidzBelowMinimumShouldFail(VDevCreationType type, int minimum)
+    public void ValidateRaidzAndDraidBelowMinimumShouldFail(VDevCreationType type, int minimum)
     {
         var args = new VDevCreationArgs
         {
@@ -134,8 +133,11 @@ public class VDevCreationArgsTest
     [InlineData(VDevCreationType.Raidz1, 2)]
     [InlineData(VDevCreationType.Raidz2, 3)]
     [InlineData(VDevCreationType.Raidz3, 4)]
+    [InlineData(VDevCreationType.DRaid1, 2)]
+    [InlineData(VDevCreationType.DRaid2, 3)]
+    [InlineData(VDevCreationType.DRaid3, 4)]
     [Theory]
-    public void ValidateRaidzAtMinimumShouldSucceed(VDevCreationType type, int minimum)
+    public void ValidateRaidzAndDraidAtMinimumShouldSucceed(VDevCreationType type, int minimum)
     {
         var args = new VDevCreationArgs
         {
@@ -152,8 +154,11 @@ public class VDevCreationArgsTest
     [InlineData(VDevCreationType.Raidz1, 2)]
     [InlineData(VDevCreationType.Raidz2, 3)]
     [InlineData(VDevCreationType.Raidz3, 4)]
+    [InlineData(VDevCreationType.DRaid1, 2)]
+    [InlineData(VDevCreationType.DRaid2, 3)]
+    [InlineData(VDevCreationType.DRaid3, 4)]
     [Theory]
-    public void ValidateRaidzAboveMinimumShouldSucceed(VDevCreationType type, int minimum)
+    public void ValidateRaidzAndDraidAboveMinimumShouldSucceed(VDevCreationType type, int minimum)
     {
         var args = new VDevCreationArgs
         {
@@ -165,6 +170,106 @@ public class VDevCreationArgsTest
 
         Assert.True(valid);
         Assert.Null(errors);
+    }
+
+    [InlineData(VDevCreationType.Raidz1)]
+    [InlineData(VDevCreationType.Raidz2)]
+    [InlineData(VDevCreationType.Raidz3)]
+    [InlineData(VDevCreationType.DRaid1)]
+    [InlineData(VDevCreationType.DRaid2)]
+    [InlineData(VDevCreationType.DRaid3)]
+    [Theory]
+    public void ValidateRaidzAndDraidAtMaximum255DevicesShouldSucceed(VDevCreationType type)
+    {
+        var args = new VDevCreationArgs
+        {
+            Type = type,
+            Devices = CreateDevices(255)
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.True(valid);
+        Assert.Null(errors);
+    }
+
+    [InlineData(VDevCreationType.Raidz1)]
+    [InlineData(VDevCreationType.Raidz2)]
+    [InlineData(VDevCreationType.Raidz3)]
+    [InlineData(VDevCreationType.DRaid1)]
+    [InlineData(VDevCreationType.DRaid2)]
+    [InlineData(VDevCreationType.DRaid3)]
+    [Theory]
+    public void ValidateRaidzAndDraidAboveMaximum255DevicesShouldFail(VDevCreationType type)
+    {
+        var args = new VDevCreationArgs
+        {
+            Type = type,
+            Devices = CreateDevices(256)
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.False(valid);
+        Assert.Equal([$"{type} supports at most 255 devices"], errors);
+    }
+
+    [Fact]
+    public void ValidateUnsupportedEnumValueShouldFailWithoutThrowing()
+    {
+        var unsupported = (VDevCreationType)(-999);
+        var args = new VDevCreationArgs
+        {
+            Type = unsupported,
+            Devices = ["/dev/sda"]
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.False(valid);
+        Assert.Equal([$"Unsupported vdev type '{unsupported}'"], errors);
+    }
+
+    [InlineData(VDevCreationType.Mirror, true, false, false, false, 2, null)]
+    [InlineData(VDevCreationType.Raidz1, true, false, false, false, 2, 255)]
+    [InlineData(VDevCreationType.Raidz2, true, false, false, false, 3, 255)]
+    [InlineData(VDevCreationType.Raidz3, true, false, false, false, 4, 255)]
+    [InlineData(VDevCreationType.DRaid1, true, false, true, false, 2, 255)]
+    [InlineData(VDevCreationType.DRaid2, true, false, true, false, 3, 255)]
+    [InlineData(VDevCreationType.DRaid3, true, false, true, false, 4, 255)]
+    [InlineData(VDevCreationType.Cache, false, true, false, true, 1, null)]
+    [InlineData(VDevCreationType.Log, false, true, false, true, 1, null)]
+    [InlineData(VDevCreationType.Spare, false, true, false, true, 1, null)]
+    [InlineData(VDevCreationType.Dedup, false, true, false, false, 1, null)]
+    [InlineData(VDevCreationType.Special, false, true, false, false, 1, null)]
+    [Theory]
+    public void ClassificationAndBoundsHelpersShouldMatchPerTypeRules(
+        VDevCreationType type,
+        bool isNormal,
+        bool isAuxiliary,
+        bool isDraid,
+        bool isSingleGroup,
+        int expectedMin,
+        int? expectedMax)
+    {
+        Assert.Equal(isNormal, VDevCreationArgs.IsNormalVdev(type));
+        Assert.Equal(isAuxiliary, VDevCreationArgs.IsAuxiliaryVdev(type));
+        Assert.Equal(isDraid, VDevCreationArgs.IsDraid(type));
+        Assert.Equal(isSingleGroup, VDevCreationArgs.IsSingleGroupDirective(type));
+        Assert.True(VDevCreationArgs.TryGetDeviceCountBounds(type, out var min, out var max));
+        Assert.Equal(expectedMin, min);
+        Assert.Equal(expectedMax, max);
+    }
+
+    [Fact]
+    public void ClassificationAndBoundsHelpersShouldReturnFalseForUnsupportedType()
+    {
+        const VDevCreationType unsupported = (VDevCreationType)(-999);
+        Assert.False(VDevCreationArgs.IsNormalVdev(unsupported));
+        Assert.False(VDevCreationArgs.IsAuxiliaryVdev(unsupported));
+        Assert.False(VDevCreationArgs.IsDraid(unsupported));
+        Assert.False(VDevCreationArgs.IsSingleGroupDirective(unsupported));
+        Assert.False(VDevCreationArgs.TryGetDeviceCountBounds(unsupported, out _, out _));
     }
 
     [Fact]
@@ -249,6 +354,8 @@ public class VDevCreationArgsTest
 
     private static IList<string> CreateDevices(int count)
     {
-        return Enumerable.Range(0, count).Select(i => $"/dev/sd{(char)('a' + i)}").ToList();
+        return Enumerable.Range(0, count)
+            .Select(i => i < 26 ? $"/dev/sd{(char)('a' + i)}" : $"/dev/disk{i}")
+            .ToList();
     }
 }

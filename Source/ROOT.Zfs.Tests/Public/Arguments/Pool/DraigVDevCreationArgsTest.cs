@@ -27,7 +27,7 @@ public class DraigVDevCreationArgsTest
     [Fact]
     public void ValidateShouldUseInheritedValidation()
     {
-        var args = new DraigVDevCreationArgs
+        var invalidArgs = new DraigVDevCreationArgs
         {
             Type = VDevCreationType.DRaid1,
             DraidArgs = new DraidArgs
@@ -37,6 +37,21 @@ public class DraigVDevCreationArgsTest
                 Spares = 5
             },
             Devices = ["/dev/sda"]
+        };
+
+        Assert.False(invalidArgs.Validate(out var invalidErrors));
+        Assert.Equal(["DRaid1 requires at least 2 devices"], invalidErrors);
+
+        var args = new DraigVDevCreationArgs
+        {
+            Type = VDevCreationType.DRaid1,
+            DraidArgs = new DraidArgs
+            {
+                DataDevices = 4,
+                Children = 6,
+                Spares = 5
+            },
+            Devices = ["/dev/sda", "/dev/sdb"]
         };
 
         var valid = args.Validate(out var errors);
