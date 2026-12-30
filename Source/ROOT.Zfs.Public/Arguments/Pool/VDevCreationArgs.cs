@@ -53,6 +53,19 @@ public class VDevCreationArgs
             };
         }
 
+        int minimum = Type switch
+        {
+            VDevCreationType.Raidz1 => 2,
+            VDevCreationType.Raidz2 => 3,
+            VDevCreationType.Raidz3 => 4,
+            _ => 1
+        };
+        if (Devices.Count < minimum)
+        {
+            errors ??= new List<string>();
+            errors.Add($"{Type} requires at least {minimum} devices");
+        }
+
         foreach (var device in Devices)
         {
             Args.ValidateString(device,false,ref errors);
