@@ -28,7 +28,6 @@ public class PoolAddArgsTest
     {
         IList<VDevCreationArgs> vdevs = addValidVdev ?
             [
-
                 new()
                 {
                     Type = VDevCreationType.Mirror,
@@ -37,7 +36,8 @@ public class PoolAddArgsTest
             ]
             : addInvalidDev ? new List<VDevCreationArgs>
             {
-                new() {
+                new()
+                {
                     Type = VDevCreationType.Mirror,
                     Devices = ["a"]
                 }
@@ -47,6 +47,109 @@ public class PoolAddArgsTest
         var valid = args.Validate(out var errors);
         _output.WriteLine(string.Join(Environment.NewLine, errors ?? Array.Empty<string>()));
         Assert.Equal(expectValid, valid);
+    }
+
+    [InlineData(VDevCreationType.Special)]
+    [InlineData(VDevCreationType.Cache)]
+    [InlineData(VDevCreationType.Spare)]
+    [InlineData(VDevCreationType.Log)]
+    [InlineData(VDevCreationType.Dedup)]
+    [Theory]
+    public void AuxiliaryOnlyAddShouldFailValidation(VDevCreationType auxiliaryType)
+    {
+        var args = new PoolAddArgs
+        {
+            PoolName = "tank",
+            VDevs =
+            [
+                new VDevCreationArgs { Type = auxiliaryType, Devices = ["/dev/sda"] }
+            ]
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.False(valid);
+        var error = Assert.Single(errors);
+        Assert.Contains("At least one normal data vdev is required", error);
+    }
+
+    [Fact]
+    public void NormalVdevWithSpecialAndDedupShouldSucceed()
+    {
+        var args = new PoolAddArgs
+        {
+            PoolName = "tank",
+            VDevs =
+            [
+                new VDevCreationArgs { Type = VDevCreationType.Mirror, Devices = ["/dev/sda", "/dev/sdb"] },
+                new VDevCreationArgs { Type = VDevCreationType.Special, Devices = ["/dev/sdc"] },
+                new VDevCreationArgs { Type = VDevCreationType.Dedup, Devices = ["/dev/sdd"] }
+            ]
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.True(valid);
+        Assert.Null(errors);
+    }
+
+    [InlineData(VDevCreationType.Log)]
+    [InlineData(VDevCreationType.Spare)]
+    [InlineData(VDevCreationType.Cache)]
+    [Theory]
+    public void MultipleSingleGroupDirectivesShouldFailValidation(VDevCreationType directiveType)
+    {
+        var args = new PoolAddArgs
+        {
+            PoolName = "tank",
+            VDevs =
+            [
+                new VDevCreationArgs { Type = VDevCreationType.Mirror, Devices = ["/dev/sda", "/dev/sdb"] },
+                new VDevCreationArgs { Type = directiveType, Devices = ["/dev/sdc"] },
+                new VDevCreationArgs { Type = directiveType, Devices = ["/dev/sdd"] }
+            ]
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.False(valid);
+        var error = Assert.Single(errors);
+        Assert.Equal($"Only one {directiveType} vdev group is allowed per command", error);
+    }
+
+    [Fact]
+    public void NullVDevEntryShouldReportValidationErrorWithoutThrowing()
+    {
+        var args = new PoolAddArgs
+        {
+            PoolName = "tank",
+            VDevs = [null]
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.False(valid);
+        Assert.Contains("VDev entry cannot be null", errors);
+        Assert.Contains("At least one normal data vdev is required", errors);
+    }
+
+    [Fact]
+    public void DuplicateDevicePathsShouldFailValidation()
+    {
+        var args = new PoolAddArgs
+        {
+            PoolName = "tank",
+            VDevs =
+            [
+                new VDevCreationArgs { Type = VDevCreationType.Mirror, Devices = ["/dev/sda", "/dev/sda"] }
+            ]
+        };
+
+        var valid = args.Validate(out var errors);
+
+        Assert.False(valid);
+        var error = Assert.Single(errors);
+        Assert.Equal("Duplicate device '/dev/sda' cannot be used multiple times", error);
     }
 
     [InlineData("tank", true, "add -f tank mirror a b")]
@@ -60,7 +163,8 @@ public class PoolAddArgsTest
             Force = force,
             VDevs =
             [
-                new() {
+                new()
+                {
                     Type = VDevCreationType.Mirror,
                     Devices = ["a", "b"]
                 }
@@ -68,7 +172,6 @@ public class PoolAddArgsTest
         };
 
         Assert.Equal(expected, args.ToString());
-
     }
 
     [InlineData("tank", "ashift=12", "add tank -o ashift=12 mirror a b")]
@@ -83,7 +186,8 @@ public class PoolAddArgsTest
             PoolName = pool,
             VDevs =
             [
-                new() {
+                new()
+                {
                     Type = VDevCreationType.Mirror,
                     Devices = ["a", "b"]
                 }
@@ -104,6 +208,5 @@ public class PoolAddArgsTest
 
         var ex = Assert.Throws<ArgumentException>(() => args.ToString());
         Assert.Equal("Missing Vdevs", ex.Message);
-
     }
 }
